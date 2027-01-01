@@ -1,6 +1,7 @@
 from pytube import YouTube
 from pytube.request import filesize
 from rich import print
+from rich.markup import escape
 from rich.progress import FileSizeColumn, Progress, TotalFileSizeColumn
 
 import pyperclip
@@ -21,14 +22,14 @@ prog = Progress(FileSizeColumn(),('/'),TotalFileSizeColumn())
 
 
 def show_progress_bar(stream, chunk, bytes_remaining):
-    prog.update(task, completed=stream.filesize - bytes_remaining)
-    #this show the bytes_remaining, use rich to display a progress bar
+    # video and audio can arrive as two separate streams, so add up the chunks
+    prog.update(task, advance=len(chunk))
 
 
 def on_complete(stream, file_path):
     prog.remove_task(task)
     prog.stop()
-    print('[green] Downloaded ', file_path.split('/')[-1],'\n')
+    print('[green] Downloaded ', os.path.basename(file_path),'\n')
 
 
 def download(last_copied):
@@ -36,20 +37,15 @@ def download(last_copied):
     print('[yellow]',youtube.title,'\n')
     youtube.register_on_progress_callback(show_progress_bar)
     youtube.register_on_complete_callback(on_complete)
-    #bug fix needed app crashes
-    #getbyresolution may return none which have to deal with next possible resolution implement it
-    stream = youtube.streams
 
-    i = 0
-    while i < len(defaultResolution):
-        stream = youtube.streams.get_by_resolution(defaultResolution[i])
-        if stream == None and i < len(defaultResolution)-1:
-            print('[red]',defaultResolution[i],'is not available...trying again with',defaultResolution[i+1],'\n')
-            i += 1
-        else:
+    stream = None
+    for resolution in defaultResolution:
+        stream = youtube.streams.get_by_resolution(resolution)
+        if stream is not None:
             break
+        print('[red]',resolution,'is not available...\n')
 
-    if i == len(defaultResolution)-1:
+    if stream is None:
         print('[red]Video not available...')
         return
 
@@ -57,8 +53,12 @@ def download(last_copied):
     #python the download function is working so no progress thread
     task = prog.add_task("downloading...", total=stream.filesize)
     prog.start()
-    stream.download(output_path=downloadPath)
-    
+    try:
+        stream.download(output_path=downloadPath)
+    except Exception:
+        prog.remove_task(task)
+        prog.stop()
+        raise
 
     # progress bar shows even after the download is completed it should be disappear
     # there is no simultanious downloads
@@ -70,7 +70,11 @@ def job():
     if last_copied not in clipboard and ("www.youtube.com/watch" in last_copied or "youtu.be" in last_copied):
         clipboard.append(last_copied)
         #print("[green]",clipboard[-1],"\n")
-        download(last_copied)
+        try:
+            download(last_copied)
+        except Exception as error:
+            # an uncaught error here would stop the clipboard watcher
+            print('[red]Download failed:', escape(str(error)), '\n')
 
 
 def run_continuously(interval=1):
@@ -100,6 +104,9 @@ def make_directory():
 
 
 def make_config():
+    # keep the settings the user already has
+    if os.path.exists(scriptPath+'/clipTubeConfig.ini'):
+        return
     config = configparser.ConfigParser()
     config["defaults"] = {'resolution':'720p,480p,360p,240p,144p'}
     with open(scriptPath+'/clipTubeConfig.ini', 'w') as configfile:
@@ -110,7 +117,7 @@ def read_config():
     config = configparser.ConfigParser()
     config.read(scriptPath+'/clipTubeConfig.ini')
     global defaultResolution
-    defaultResolution = config['defaults']['resolution'].split(',')
+    defaultResolution = [r.strip() for r in config['defaults']['resolution'].split(',')]
 
 
 if __name__ == "__main__":

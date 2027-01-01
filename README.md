@@ -16,5 +16,9 @@ video will be downloaded
 pip install -r requirements.txt
 
 ### Additional requirements
+Python 3.11 or newer
+
+ffmpeg, to join the video and audio (YouTube sends them separately for most videos)
+
 #### For Linux
 install xclip using the package manager

@@ -1,7 +1,5 @@
-requests==2.22.0
-rich==9.12.3
-pytube==10.5.1
-schedule==1.0.0
-pyfiglet==0.8.post1
-pyperclip==1.8.2
-
+rich==15.0.0
+pytube==17.1.0
+schedule==1.2.2
+pyfiglet==1.0.4
+pyperclip==1.11.0
